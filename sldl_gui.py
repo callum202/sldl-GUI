@@ -152,10 +152,13 @@ class SpotifyPlaylistDialog(QDialog):
                 data = json.loads(resp.read())
             for item in data.get("items") or []:
                 if item:
+                    # Spotify renamed "tracks" to "items" in February 2026, and may leave it
+                    # out for playlists the user doesn't own.
+                    contents = item.get("items") or item.get("tracks") or {}
                     playlists.append({
                         "name":   item["name"],
                         "url":    item["external_urls"]["spotify"],
-                        "tracks": item["tracks"]["total"],
+                        "tracks": contents.get("total"),
                         "owner":  item["owner"]["display_name"],
                     })
             url = data.get("next")
@@ -176,9 +179,8 @@ class SpotifyPlaylistDialog(QDialog):
 
             self._list.clear()
             for p in self._playlists:
-                self._list.addItem(
-                    f"{p['name']}  —  {p['tracks']} tracks  ({p['owner']})"
-                )
+                count = "" if p["tracks"] is None else f"  —  {p['tracks']} tracks"
+                self._list.addItem(f"{p['name']}{count}  ({p['owner']})")
             n = len(self._playlists)
             self._status.setText(
                 f"{n} playlist{'s' if n != 1 else ''} found. "

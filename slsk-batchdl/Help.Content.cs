@@ -234,7 +234,10 @@ Input types
 
   Spotify
     Any playlist or album url, or spotify-likes for your liked songs, or spotify-albums for liked
-    albums. Credentials are required when downloading a private playlist or liked music.
+    albums. Credentials are required when downloading a playlist or liked music. Note: Since
+    February 2026, Spotify only lets personal apps read playlists that belong to the logged-in
+    account, and the owner of the app needs Spotify Premium. For other playlists, export them to a
+    CSV file.
 
     Using Credentials
       Create a Spotify application at https://developer.spotify.com/dashboard/applications with a
