@@ -51,6 +51,8 @@
          serializer that is explicitly not trim-compatible and will produce IL2104 warnings / runtime failures when trimmed. -->
   <PropertyGroup Condition="'$(PublishTrimmed)' == 'true'">
     <TrimMode>partial</TrimMode>
+    <!-- Trimming turns this off by default, but the progress-json option (used by the GUI) and print json need it. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
   <ItemGroup Condition="'$(PublishTrimmed)' == 'true'">
     <TrimmerRootAssembly Include="TagLibSharp" />
