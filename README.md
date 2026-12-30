@@ -8,7 +8,7 @@ A fork of sldl, with a PyQt6 GUI frontend.
 - **sldl_gui.exe** — the app
 - **sldl.exe** — the downloader (must be in the same folder)
 - A free **Soulseek** account — sign up at soulseek.com
-- A **Spotify** account (to export playlists via Exportify)
+- A **Spotify** account (to export playlists via Exportify, or to load your own playlists directly)
 
 ---
 
@@ -47,6 +47,16 @@ A fork of sldl, with a PyQt6 GUI frontend.
 5. Click **Download**
 
 The table will fill in as tracks are found and downloaded. Green = downloaded, red = not found on Soulseek.
+
+---
+
+### Optional: load a Spotify playlist directly
+
+Instead of exporting a CSV, you can paste a playlist link or use **Spotify Playlists…**. This only works for playlists that belong to your own account, and Spotify requires the account that owns the app to have **Premium**. For anyone else's playlist, use the CSV steps above.
+
+1. Create an app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) and set its redirect URI to exactly `http://127.0.0.1:48721/callback`
+2. In the **Credentials** tab, enter the app's **client ID** and **client secret**
+3. Paste a link to one of your playlists into **Source** and click **Download**. Your browser opens so you can log in to Spotify; the token fields then fill in by themselves
 
 ---
 
@@ -340,7 +350,9 @@ search for 'youtube data', then follow the prompts.
 
 ### Spotify
 Any playlist or album url, or `spotify-likes` for your liked songs, or `spotify-albums` for liked albums.  
-Credentials are required when downloading a private playlist or liked music.
+Credentials are required when downloading a playlist or liked music.  
+**Note:** Since February 2026, Spotify only lets personal apps read playlists that belong to the logged-in
+account, and the owner of the app needs Spotify Premium. For other playlists, export them to a CSV file.
 
 #### Using Credentials
 

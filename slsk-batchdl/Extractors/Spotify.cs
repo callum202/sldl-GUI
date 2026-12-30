@@ -1,6 +1,7 @@
 ﻿using SpotifyAPI.Web;
 using SpotifyAPI.Web.Auth;
 using Swan;
+using System.Net;
 
 using Models;
 using Enums;
@@ -79,16 +80,28 @@ namespace Extractors
                     Logger.Info("Loading Spotify playlist");
                     (playlistName, playlistUri, tracks) = await spotifyClient.GetPlaylist(input, max, off);
                 }
-                catch (SpotifyAPI.Web.APIException)
+                catch (APIException e)
                 {
                     if (!needLogin && !spotifyClient.UsedDefaultCredentials)
                     {
                         await spotifyClient.Authorize(true, config.removeTracksFromSource);
-                        (playlistName, playlistUri, tracks) = await spotifyClient.GetPlaylist(input, max, off);
+
+                        try
+                        {
+                            (playlistName, playlistUri, tracks) = await spotifyClient.GetPlaylist(input, max, off);
+                        }
+                        catch (APIException e2) when (IsForbidden(e2))
+                        {
+                            throw new Exception(PlaylistForbiddenMessage, e2);
+                        }
                     }
                     else if (!needLogin)
                     {
-                        throw new Exception("Spotify playlist not found (it may be set to private, but no credentials have been provided).");
+                        throw new Exception("Spotify playlist could not be loaded. It may be private or not exist, or Spotify may require you to log in: provide your own credentials with --spotify-id and --spotify-secret.", e);
+                    }
+                    else if (IsForbidden(e))
+                    {
+                        throw new Exception(PlaylistForbiddenMessage, e);
                     }
                     else throw;
                 }
@@ -112,6 +125,15 @@ namespace Extractors
 
             return trackLists;
         }
+
+        // Since the February 2026 API changes, development mode apps can only read the tracks of the
+        // logged-in user's own playlists, and the owner of the app needs Spotify Premium.
+        private const string PlaylistForbiddenMessage =
+            "Spotify refused access to this playlist (403 Forbidden). Spotify only lets personal apps read playlists that belong to the logged-in account, "
+            + "and the app's owner must have Spotify Premium. If this is someone else's playlist, copy its tracks into a playlist of your own, "
+            + "or export it to a CSV file and use that as the input.";
+
+        private static bool IsForbidden(APIException e) => e.Response?.StatusCode == HttpStatusCode.Forbidden;
 
         public async Task RemoveTrackFromSource(Track track)
         {
@@ -156,6 +178,13 @@ namespace Extractors
                 _clientSecret = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encodedSpotifySecret.Replace("3shTuf4", "")));
                 UsedDefaultCredentials = true;
             }
+        }
+
+        // For tests: use an existing client instead of authorizing.
+        public Spotify(SpotifyClient client)
+        {
+            _client = client;
+            _clientId = _clientSecret = _clientToken = _clientRefreshToken = "";
         }
 
         public async Task Authorize(bool login = false, bool needModify = false)
@@ -392,10 +421,10 @@ namespace Extractors
 
         public async Task RemoveTrackFromPlaylist(string playlistId, string trackUri)
         {
-            var item = new PlaylistRemoveItemsRequest.Item { Uri = trackUri };
-            var pr = new PlaylistRemoveItemsRequest();
-            pr.Tracks = new List<PlaylistRemoveItemsRequest.Item>() { item };
-            try { await _client.Playlists.RemoveItems(playlistId, pr); }
+            var item = new PlaylistRemoveItemsRequestV2.Item { Uri = trackUri };
+            var pr = new PlaylistRemoveItemsRequestV2();
+            pr.Items = new List<PlaylistRemoveItemsRequestV2.Item>() { item };
+            try { await _client.Playlists.RemovePlaylistItems(playlistId, pr); }
             catch { }
         }
 
@@ -405,40 +434,36 @@ namespace Extractors
             var p = await _client.Playlists.Get(playlistId);
 
             List<Track> res = new List<Track>();
-            int limit = Math.Min(max, 100);
+            int limit = Math.Min(max, 50);
 
             int num = offset + 1;
             while (true)
             {
-                var tracks = await _client.Playlists.GetItems(playlistId, new PlaylistGetItemsRequest { Limit = limit, Offset = offset });
+                // Not GetItems: that uses /playlists/{id}/tracks, which now returns 403 Forbidden.
+                var tracks = await _client.Playlists.GetPlaylistItems(playlistId, new PlaylistGetItemsRequest { Limit = limit, Offset = offset });
 
-                foreach (var track in tracks.Items)
+                foreach (var playlistItem in tracks.Items)
                 {
-                    try
-                    {
-                        string[] artists = ((IEnumerable<object>)track.Track.ReadProperty("artists")).Select(a => (string)a.ReadProperty("name")).ToArray();
-                        var t = new Track()
-                        {
-                            Artist = artists[0],
-                            Album = (string)track.Track.ReadProperty("album").ReadProperty("name"),
-                            Title = (string)track.Track.ReadProperty("name"),
-                            Length = (int)track.Track.ReadProperty("durationMs") / 1000,
-                            URI = (string)track.Track.ReadProperty("uri"),
-                            ItemNumber = num++,
-                        };
-                        res.Add(t);
-                    }
-                    catch
-                    {
+                    // Skips podcast episodes and tracks that are no longer available (null).
+                    if (playlistItem.Item is not FullTrack track || track.Artists == null || track.Artists.Count == 0)
                         continue;
-                    }
+
+                    res.Add(new Track()
+                    {
+                        Artist = track.Artists[0].Name,
+                        Album = track.Album?.Name ?? "",
+                        Title = track.Name,
+                        Length = track.DurationMs / 1000,
+                        URI = track.Uri,
+                        ItemNumber = num++,
+                    });
                 }
 
                 if (tracks.Items.Count < limit || res.Count >= max)
                     break;
 
                 offset += limit;
-                limit = Math.Min(max - res.Count, 100);
+                limit = Math.Min(max - res.Count, 50);
             }
 
             return (p.Name, p.Id, res);
